@@ -1,0 +1,56 @@
+# Read from the game's files by tools/prepare_game.py: never commit these, nor programs built with them
+backend/driver/src/hand_table.hpp
+backend/driver/src/dash_gauges_table.hpp
+backend/driver/src/mirror_glass_table.hpp
+backend/dash_gauges_fixture.hpp
+integration/eye_points_table.hpp
+integration/mirror_points_table.hpp
+integration/dash_points_table.hpp
+integration/side_mirrors.hpp
+desktop_hud/native_font_fixture.h
+
+# The game's own files and what test runs take from it
+*.crp
+*.tpg
+*.fsh
+*.sav
+*.rpl
+*.hud
+*.trk
+*.car
+*.rgba
+*.raw
+*.nfmt
+*.png
+*.jpg
+
+# Programs and packages
+*.exe
+*.pdb
+*.dll
+*.asi
+*.lib
+*.obj
+*.o
+*.bin
+*.zip
+*.7z
+
+# Build and test outputs
+compiler_cache/
+zig_global_cache/
+zig_local_cache/
+.zig-cache/
+__pycache__/
+integration/runs/
+integration/install.inc
+integration/live_guard.hpp
+build_receipt.json
+build_results.txt
+build_log.txt
+*_build.txt
+*_results.txt
+xr_fixture_receipt.json
+hud_build_manifest.json
+build_hud*.txt
+*.log

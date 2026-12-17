@@ -1,0 +1,367 @@
+[
+{
+"label": "356_1 s1 1100 Cabriolet",
+"page": 0,
+"y": 186.5
+},
+{
+"label": "356_1 s0 1100 Coupe",
+"page": 0,
+"y": 202.5
+},
+{
+"label": "356a s0 A1300 Cab",
+"page": 2,
+"y": 191.2
+},
+{
+"label": "356a s6 A1300 Coupe",
+"page": 2,
+"y": 207.0
+},
+{
+"label": "356a s1 A1300 S Cab",
+"page": 1,
+"y": 159.8
+},
+{
+"label": "356a s7 A1300 S Coupe",
+"page": 1,
+"y": 175.5
+},
+{
+"label": "356a s2 A1600 Cab",
+"page": 1,
+"y": 191.2
+},
+{
+"label": "356a s8 A1600 Coupe",
+"page": 1,
+"y": 207.0
+},
+{
+"label": "356a s3 A1600 S Cab",
+"page": 1,
+"y": 222.8
+},
+{
+"label": "356a s9 A1600 S Coupe",
+"page": 1,
+"y": 238.5
+},
+{
+"label": "356a s10 Speedster",
+"page": 2,
+"y": 159.8
+},
+{
+"label": "356a s11 S Speedster",
+"page": 2,
+"y": 175.5
+},
+{
+"label": "356a s4 Conv D",
+"page": 2,
+"y": 222.8
+},
+{
+"label": "356a s5 S Conv D",
+"page": 2,
+"y": 238.5
+},
+{
+"label": "356b s0 Cab",
+"page": 4,
+"y": 207.0
+},
+{
+"label": "356b s1 S Cab",
+"page": 3,
+"y": 174.5
+},
+{
+"label": "356b s2 S90 Cab",
+"page": 3,
+"y": 205.8
+},
+{
+"label": "356b s3 GS Carrera 2",
+"page": 5,
+"y": 174.5
+},
+{
+"label": "356b s4 Coupe",
+"page": 4,
+"y": 222.8
+},
+{
+"label": "356b s5 S Coupe",
+"page": 3,
+"y": 190.0
+},
+{
+"label": "356b s6 S90 Coupe",
+"page": 3,
+"y": 221.5
+},
+{
+"label": "356b s7 Hardtop",
+"page": 4,
+"y": 159.8
+},
+{
+"label": "356b s8 S Hardtop",
+"page": 4,
+"y": 175.5
+},
+{
+"label": "356b s9 S90 Hardtop",
+"page": 4,
+"y": 191.2
+},
+{
+"label": "356b s10 Roadster",
+"page": 3,
+"y": 237.2
+},
+{
+"label": "356b s11 S Roadster",
+"page": 4,
+"y": 144.0
+},
+{
+"label": "356b s12 S90 Roadster",
+"page": 4,
+"y": 238.5
+},
+{
+"label": "901 s0 911 Coupe",
+"page": 5,
+"y": 190.0
+},
+{
+"label": "901 s1 911 S Coupe",
+"page": 5,
+"y": 205.8
+},
+{
+"label": "901 s2 911 Targa",
+"page": 5,
+"y": 221.5
+},
+{
+"label": "901 s3 911 S Targa",
+"page": 5,
+"y": 237.2
+},
+{
+"label": "901 s4 S 2.4 Coupe",
+"page": 6,
+"y": 235.0
+},
+{
+"label": "901 s5 S 2.4 Targa",
+"page": 6,
+"y": 219.2
+},
+{
+"label": "901 s6 Carrera RS",
+"page": 7,
+"y": 190.0
+},
+{
+"label": "914 s0 1.7",
+"page": 6,
+"y": 203.5
+},
+{
+"label": "914 s1 2.0",
+"page": 7,
+"y": 112.5
+},
+{
+"label": "914 s2 1.8",
+"page": 7,
+"y": 128.2
+},
+{
+"label": "930 s0 Turbo 3.0",
+"page": 7,
+"y": 236.0
+},
+{
+"label": "930 s1 Turbo 3.3",
+"page": 8,
+"y": 157.5
+},
+{
+"label": "944 s0 Coupe",
+"page": 7,
+"y": 144.0
+},
+{
+"label": "944 s4 S Coupe",
+"page": 7,
+"y": 159.8
+},
+{
+"label": "944 s5 Turbo S",
+"page": 7,
+"y": 205.8
+},
+{
+"label": "944 s6 Turbo Cab",
+"page": 9,
+"y": 220.5
+},
+{
+"label": "944 s7 S2 Cab",
+"page": 9,
+"y": 126.2
+},
+{
+"label": "964 s0 C2 Cab",
+"page": 9,
+"y": 141.8
+},
+{
+"label": "964 s1 C2 Coupe",
+"page": 9,
+"y": 204.8
+},
+{
+"label": "964 s2 C2 Targa",
+"page": 9,
+"y": 157.5
+},
+{
+"label": "964 s3 C4 Cab",
+"page": 9,
+"y": 189.0
+},
+{
+"label": "964 s4 C4 Coupe",
+"page": 9,
+"y": 110.5
+},
+{
+"label": "964 s5 C4 Targa",
+"page": 9,
+"y": 173.5
+},
+{
+"label": "964 s6 Turbo 3.3",
+"page": 10,
+"y": 158.8
+},
+{
+"label": "964 s7 Turbo 3.6",
+"page": 10,
+"y": 190.0
+},
+{
+"label": "boxster s0",
+"page": 9,
+"y": 236.2
+},
+{
+"label": "boxster s1 S",
+"page": 10,
+"y": 128.5
+},
+{
+"label": "928 GTS",
+"page": 10,
+"y": 174.5
+},
+{
+"label": "959",
+"page": 8,
+"y": 173.2
+},
+{
+"label": "935 Moby Dick",
+"page": 8,
+"y": 203.5
+},
+{
+"label": "550 Spyder",
+"page": 6,
+"y": 158.8
+},
+{
+"label": "993 s0 Carrera",
+"page": 10,
+"y": 205.8
+},
+{
+"label": "993 s5 Cab",
+"page": 10,
+"y": 221.8
+},
+{
+"label": "993 s2 C4 Cab",
+"page": 10,
+"y": 237.2
+},
+{
+"label": "993 s3 C4 Coupe",
+"page": 11,
+"y": 144.2
+},
+{
+"label": "993 s1 Targa",
+"page": 11,
+"y": 175.5
+},
+{
+"label": "993 s6 Carrera S",
+"page": 11,
+"y": 222.8
+},
+{
+"label": "993 s8 Turbo",
+"page": 12,
+"y": 221.5
+},
+{
+"label": "996 s3 Carrera 3.4",
+"page": 11,
+"y": 238.5
+},
+{
+"label": "996 s2 Cab",
+"page": 12,
+"y": 159.8
+},
+{
+"label": "996 s1 C4 Coupe",
+"page": 12,
+"y": 175.5
+},
+{
+"label": "996 s0 C4 Cab",
+"page": 12,
+"y": 191.2
+},
+{
+"label": "996 s4 Turbo",
+"page": 12,
+"y": 237.2
+},
+{
+"label": "GT2",
+"page": 13,
+"y": 204.8
+},
+{
+"label": "GT3",
+"page": 13,
+"y": 220.2
+},
+{
+"label": "GT1",
+"page": 13,
+"y": 236.2
+}
+]

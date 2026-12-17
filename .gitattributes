@@ -1,0 +1,5 @@
+# The same bytes on every machine: the sources with LF, what goes into the game folder as Windows text.
+* text=auto eol=lf
+*.cmd text eol=crlf
+tools/game_copy/* text eol=crlf
+desktop_hud/DesktopHUD.ini text eol=crlf
