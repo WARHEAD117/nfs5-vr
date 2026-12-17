@@ -100,12 +100,17 @@ def side_glasses(d, A, st):
         K = np.c_[g['UV'], np.ones(len(s))]; Ms = np.linalg.lstsq(K, np.c_[s, t], rcond=None)[0]  # s, t affine on u, v
         # The black glass as the game paints it (356, 901: a round one in a chrome ring; 996, Boxster: a black disc the shape
         # of the oval glass; 964, 993: a square): a mask over the whole glass, the image only on its black texels.
-        mask = glass_mask(page, box, Ms, s.min(), s.max(), t.min(), t.max()) if dark != box else None
+        # Where the texture is stretched over the glass (993, 964, 996, 935, ...: a square one over a drop: off the affine map by
+        # up to 38 mm) each sample takes its place on the texture from the triangle it lies in, as the game draws it.
+        stretched = np.linalg.norm(K @ Ms - np.c_[s, t], axis=1).max() > STRETCH
+        mask = glass_mask(page, box, Ms, s.min(), s.max(), t.min(), t.max(), np.c_[s, t].reshape(-1, 3, 2) if stretched else None, g['UV'].reshape(-1, 3, 2), dark) if dark != box else None
+        if mask is None and dark != box:  # a painted light glass: the inside of its dark rim, with a frame (928, 944, 550)
+            mask = glass_mask(page, box, Ms, s.min(), s.max(), t.min(), t.max(), np.c_[s, t].reshape(-1, 3, 2), g['UV'].reshape(-1, 3, 2), dark)
+        if dark == box:  # black up to its edge (914, 930, 959): the image fills it but for an even black frame, or its edge is lost against the road
+            g0, g1 = np.meshgrid(s.min() + (np.arange(MASK) + 0.5) / MASK * np.ptp(s), t.min() + (np.arange(MASK) + 0.5) / MASK * np.ptp(t))
+            mask = np.round(frame(np.c_[g0.ravel(), g1.ravel()], np.c_[s, t].reshape(-1, 3, 2), np.ptp(s) / MASK).reshape(MASK, MASK) * 255).astype(np.uint8)
+            if mask.min() == 255: mask = None
         if mask is not None: s0, s1, t0, t1 = s.min(), s.max(), t.min(), t.max()
-        elif dark != box:  # a painted light glass (928, 944: only its rim is black): the dark box onto the glass plane
-            Q = np.array([[u, v, 1.0] for u in dark[:2] for v in dark[2:]]) @ Ms
-            s0, s1, t0, t1 = Q[:, 0].min(), Q[:, 0].max(), Q[:, 1].min(), Q[:, 1].max()
-            s0, s1, t0, t1 = max(s0, s.min()), min(s1, s.max()), max(t0, t.min()), min(t1, t.max())
         else: s0, s1, t0, t1 = s.min(), s.max(), t.min(), t.max()
         o = g['c'] + s0 * es + t0 * et; W, H = s1 - s0, t1 - t0
         g['corners'] = np.array([o, o + W * es, o + H * et, o + W * es + H * et]); g['cut'] = dark != box; g['mask'] = mask
@@ -128,13 +133,29 @@ def side_glasses(d, A, st):
     return out
 
 
-MASK = 32  # mask samples per side of the glass rectangle
+MASK = 64  # mask samples per side of the glass rectangle
+RIM = 0.0035  # metres of the glass's edge a stretched texture's mask leaves to the game (its painted frame, thinner than a sample in places)
+STRETCH = 0.005  # metres the texture may be off an affine map of the glass and still count as one
 
 
-def glass_mask(page, uvbox, Ms, s0, s1, t0, t1):
+def on_triangles(P, st, uv):
+    """texture coordinates of the points P (n, 2) of the glass plane: each from the triangle of st (m, 3, 2) it lies in (or is
+    least outside of, carried on past its edge)"""
+    a, e1, e2 = st[:, 0], st[:, 1] - st[:, 0], st[:, 2] - st[:, 0]; area = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]; ok = np.abs(area) > 1e-9
+    a, e1, e2, area, uv = a[ok], e1[ok], e2[ok], area[ok], uv[ok]; d = P[:, None] - a[None]
+    v = (d[..., 0] * e2[:, 1] - d[..., 1] * e2[:, 0]) / area; w = (e1[:, 0] * d[..., 1] - e1[:, 1] * d[..., 0]) / area; u = 1 - v - w
+    # how far outside, in metres: the smallest barycentric weight times the height over that edge
+    e3 = e2 - e1; height = np.abs(area)[:, None] / np.stack([np.linalg.norm(e3, axis=1), np.linalg.norm(e2, axis=1), np.linalg.norm(e1, axis=1)], 1)
+    k = (np.stack([u, v, w], 2) * height[None]).min(2).argmax(1); i = np.arange(len(P))
+    return u[i, k, None] * uv[k, 0] + v[i, k, None] * uv[k, 1] + w[i, k, None] * uv[k, 2]
+
+
+def glass_mask(page, uvbox, Ms, s0, s1, t0, t1, st=None, uv=None, darkbox=None):
     """MASK x MASK coverage (0..255, rows down t, columns along s) of the glass rectangle s0..s1, t0..t1 by its black
     glass: the largest 4-connected group of black opaque texels (luminance < 40) in the glass's uv box, as darkness,
-    sampled bilinearly (the image is cut where it crosses half). None when that group fills less than 0.6 of its own box (a painted light glass whose rim is black)."""
+    sampled bilinearly (the image is cut where it crosses half). None when that group fills less than 0.6 of its own box (a painted light glass whose rim is black).
+    st, uv: the triangles (glass plane, texture) of a glass its texture is stretched over; a painted light one of those gets the
+    inside of its rim's box (darkbox) there."""
     S = page.shape[0]; u0, u1, v0, v1 = uvbox
     x0, x1 = max(int(np.floor(u0 * S)) - 1, 0), min(int(np.ceil(u1 * S)) + 1, S); y0, y1 = max(int(np.floor(v0 * S)) - 1, 0), min(int(np.ceil(v1 * S)) + 1, S)
     # Black (luminance < 40): at 70 the 356's glass joined the shadow past its chrome ring through one texel of 67.
@@ -150,19 +171,23 @@ def glass_mask(page, uvbox, Ms, s0, s1, t0, t1):
         if count > size: best, size = n, count
     if not size: return None
     ys, xs = np.nonzero(label == best)
-    if size < 0.6 * (np.ptp(ys) + 1) * (np.ptp(xs) + 1): return None
+    light = size < 0.6 * (np.ptp(ys) + 1) * (np.ptp(xs) + 1)
+    if light and st is None: return None
     # Darkness rather than the group itself (a 10 texel disc would show its texel steps): 1 black .. 0 at luminance 150,
     # within the group grown by one texel (its edge texels, not the dark shadow past the 356's chrome ring).
     G = label == best; grown = G.copy(); grown[1:] |= G[:-1]; grown[:-1] |= G[1:]; grown[:, 1:] |= G[:, :-1]; grown[:, :-1] |= G[:, 1:]
     B = np.clip((150 - c[..., :3].mean(2)) / 100, 0, 1) * (c[..., 3] >= 128) * grown
+    if light:  # inside the rim's box, half at its edge
+        gy, gx = np.mgrid[0:B.shape[0], 0:B.shape[1]]; gx = gx + x0 + 0.5; gy = gy + y0 + 0.5
+        B = np.clip(0.5 + np.min([gx - darkbox[0] * S, darkbox[1] * S - gx, gy - darkbox[2] * S, darkbox[3] * S - gy], 0), 0, 1)
     Mu = np.linalg.inv(np.c_[Ms, [0, 0, 1]])  # (u, v, 1) @ [Ms | e3] = (s, t, 1): its inverse takes s, t to u, v
     ss, tt = np.meshgrid(s0 + (np.arange(MASK) + 0.5) / MASK * (s1 - s0), t0 + (np.arange(MASK) + 0.5) / MASK * (t1 - t0))
-    Q = np.c_[ss.ravel(), tt.ravel(), np.ones(MASK * MASK)] @ Mu
+    Q = np.c_[ss.ravel(), tt.ravel(), np.ones(MASK * MASK)] @ Mu if st is None else on_triangles(np.c_[ss.ravel(), tt.ravel()], st, uv)
     x = Q[:, 0] * S - 0.5 - x0; y = Q[:, 1] * S - 0.5 - y0
     xi = np.clip(np.floor(x).astype(int), 0, B.shape[1] - 2); yi = np.clip(np.floor(y).astype(int), 0, B.shape[0] - 2)
     fx = np.clip(x - xi, 0, 1); fy = np.clip(y - yi, 0, 1)
     m = B[yi, xi] * (1 - fx) * (1 - fy) + B[yi, xi + 1] * fx * (1 - fy) + B[yi + 1, xi] * (1 - fx) * fy + B[yi + 1, xi + 1] * fx * fy
-    if size < 0.85 * (np.ptp(ys) + 1) * (np.ptp(xs) + 1):
+    if st is None and size < 0.85 * (np.ptp(ys) + 1) * (np.ptp(xs) + 1):
         # A disc (a uniform one fills pi/4 of its box): ten texels across show steps, so the ellipse of its moments on the
         # glass plane (semi-axes 2 sigma, plus half a texel for its edge texels), soft over one sample.
         gy, gx = np.nonzero(grown); k = B[gy, gx]  # every texel of the disc weighted by its darkness (its edge texels in part)
@@ -171,7 +196,45 @@ def glass_mask(page, uvbox, Ms, s0, s1, t0, t1):
         mu = mu[:2]; R = 2 * np.sqrt(np.maximum(w, 1e-12))
         D = np.c_[ss.ravel(), tt.ravel()] - mu; r = np.sqrt((((D @ V) / R) ** 2).sum(1))
         m = np.clip(0.5 + (1 - r) * R.min() / ((s1 - s0) / MASK), 0, 1)
+    elif st is not None and not light and size < 0.85 * (np.ptp(ys) + 1) * (np.ptp(xs) + 1):
+        # The same disc on a stretched texture (996, Boxster, GT3): its ellipse on the texture, soft over one texel.
+        gy, gx = np.nonzero(grown); k = B[gy, gx]; P = np.c_[gx, gy].astype(float); mu = (P * k[:, None]).sum(0) / k.sum(); D_ = P - mu
+        w, V = np.linalg.eigh((D_ * k[:, None]).T @ D_ / k.sum()); R = 2 * np.sqrt(np.maximum(w, 1e-12))
+        m = np.clip(0.5 + (1 - np.sqrt((((np.c_[x, y] - mu) @ V / R) ** 2).sum(1))) * R.min(), 0, 1)
+        # On the glass it has a kink at every edge of the triangles: where an ellipse there is all but the same (Boxster), that.
+        P = np.c_[ss.ravel(), tt.ravel()]; mu = (P * m[:, None]).sum(0) / m.sum(); D_ = P - mu; w, V = np.linalg.eigh((D_ * m[:, None]).T @ D_ / m.sum()); R = 2 * np.sqrt(w)
+        e = np.clip(0.5 + (1 - np.sqrt(((D_ @ V / R) ** 2).sum(1))) * R.min() / ((s1 - s0) / MASK), 0, 1); within = on_glass(P, st)
+        if np.abs(e - m)[within].sum() < 0.07 * m[within].sum(): m = e
+    if st is not None: m = np.minimum(m, frame(np.c_[ss.ravel(), tt.ravel()], st, (s1 - s0) / MASK))
     return np.round(m.reshape(MASK, MASK) * 255).astype(np.uint8)
+
+
+def on_glass(P, st):
+    """which of the points P (n, 2) lie on one of the triangles st"""
+    out = np.zeros(len(P), bool)
+    for q in st:
+        c = [(q[(i + 1) % 3][0] - q[i][0]) * (P[:, 1] - q[i][1]) - (q[(i + 1) % 3][1] - q[i][1]) * (P[:, 0] - q[i][0]) for i in range(3)]; out |= (np.min(c, 0) >= 0) | (np.max(c, 0) <= 0)
+    return out
+
+
+def frame(P, st, soft):
+    """coverage of an image that ends RIM inside the edge of a convex glass, all round (a distance: no steps); 1 for one that is not"""
+    H = convex(st.reshape(-1, 2)); e = np.roll(H, -1, 0) - H; L = np.linalg.norm(e, axis=1); area = lambda Q: abs((Q[:, 0] * np.roll(Q[:, 1], -1) - Q[:, 1] * np.roll(Q[:, 0], -1)).sum()) / 2
+    if area(H) >= 1.06 * sum(area(q) for q in st): return np.ones(len(P))
+    d = P[:, None] - H[None]; inside = ((e[None, :, 0] * d[..., 1] - e[None, :, 1] * d[..., 0]) / L).min(1)
+    return np.clip(0.5 + (inside - RIM) / soft, 0, 1)
+
+
+def convex(P):
+    """the convex hull of points (n, 2), anticlockwise (x right, y up)"""
+    P = sorted({(round(float(a), 5), round(float(b), 5)) for a, b in P}); hull = []
+    for seq in (P, P[::-1]):
+        h = []
+        for p in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 1e-12: h.pop()
+            h.append(p)
+        hull += h[:-1]
+    return np.array(hull)
 
 
 def hull8(pts):

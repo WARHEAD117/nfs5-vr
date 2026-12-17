@@ -65,8 +65,8 @@ public:
  void setMirrorMesh(const float*mesh,unsigned count);
  // Side mirror 0/1 this frame: glass corners (TL, TR, BL, BR, source space) and outline in their (s, t) (count of 8 points).
  void setSideMirror(unsigned side,const float corners[12],const float outline[16],unsigned count,bool valid,const float*mesh=nullptr,unsigned meshCount=0,bool masked=false);
- // A side mirror's black glass (32 x 32 coverage of its rectangle, rows down t): with masked, the image only where it is half or more.
- static constexpr unsigned SideMaskSize=32,SideMaskBytes=SideMaskSize*SideMaskSize;
+ // A side mirror's black glass (64 x 64 coverage of its rectangle, rows down t): with masked, the image only where it is half or more.
+ static constexpr unsigned SideMaskSize=64,SideMaskBytes=SideMaskSize*SideMaskSize;
  void setSideMask(unsigned side,const unsigned char mask[SideMaskBytes]); // mesh: glass triangles (9 floats each), then their s, t (6 each)
  // Side mirror `side`'s eye image `index` for its pass (driver DrawMirrorEyes), cleared once per flip.
  bool sideMirrorEye(unsigned side,unsigned index,UINT width,UINT height,TlEye&out);
