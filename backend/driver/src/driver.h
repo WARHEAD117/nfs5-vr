@@ -897,7 +897,7 @@ namespace dx11z
         void DrawSunBlock( UINT indices );
         int m_SunBlock[4] = {}; bool m_SunBlockValid = false, m_SunBlockUsed = false; std::uint64_t m_SunBlockDraws = 0, m_SunBlockFrames = 0; std::int64_t m_SunBlockTicks = 0;
         std::uint32_t NativeSetMirrorShape( const float * shape, std::uint32_t count );
-        float m_GlassShape[28] = {}, m_GlassMesh[nfs5_live::Consumer::MirrorMeshMax * 15] = {}; std::uint32_t m_GlassShapeCount = 0, m_GlassMeshCount = 0; bool m_GlassShapeValid = false; // NL_SetMirrorShape, this frame
+        float m_GlassShape[28] = {}, m_GlassMesh[nfs5_live::Consumer::MirrorMeshMax * 15] = {}; std::uint32_t m_GlassShapeCount = 0, m_GlassMeshCount = 0; bool m_GlassShapeValid = false, m_GlassMasked = false; // NL_SetMirrorShape, this frame
         // Side mirrors (NL_SetSideMirror, this frame; their passes come with NL_SetMirrorCamera bit 0x100 / 0x200): glass corners
         // in Main source space (pulled 0.5% toward the camera) per side; m_MirrorSide: 1/2 during such a pass.
         float m_SideGlass[2][12] = {}, m_SideNormal[2][3] = {}; bool m_SideGlassValid[2] = {}; unsigned m_MirrorSide = 0; std::uint64_t m_SideMirrorBatches = 0, m_SideMirrorPasses = 0;

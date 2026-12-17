@@ -4375,7 +4375,7 @@ namespace dx11z
         m_LiveNative.setMirrorShape( m_GlassShapeValid ? m_GlassShape + 12 : nullptr, m_GlassShapeValid ? m_GlassShapeCount : 0 );
         if (!m_GlassShapeValid) m_GlassMeshCount = 0;
         for (std::uint32_t k = 0; k < m_GlassMeshCount * 9; ++k) m_GlassMesh[k] *= 0.995f; // as the corners
-        m_LiveNative.setMirrorMesh( m_GlassMesh, m_GlassMeshCount );
+        m_LiveNative.setMirrorMesh( m_GlassMesh, m_GlassMeshCount, m_GlassMasked );
         m_GlassShapeValid = false;
         return nfs5_live::Ok;
     }
@@ -4400,9 +4400,9 @@ namespace dx11z
 
     std::uint32_t Driver::NativeSetSideMask( std::uint32_t side, const unsigned char * mask, std::uint32_t bytes )
     {
-        // The black glass painted on a side mirror's glass (side_mirrors.hpp kMasks, rows down t): the image goes only
-        // where it covers half or more, the chrome ring round a round glass stays the game's.
-        if (side > 1 || !mask || bytes != nfs5_live::Consumer::SideMaskBytes) return nfs5_live::BadAbi;
+        // Where the image goes on a mirror's glass (side_mirrors.hpp, mirror_points_table.hpp kMasks, rows down t): the glass
+        // the game paints, its frame stays the game's. side 2: the car mirror.
+        if (side > 2 || !mask || bytes != nfs5_live::Consumer::SideMaskBytes) return nfs5_live::BadAbi;
         m_LiveNative.setSideMask( side, mask );
         return nfs5_live::Ok;
     }
@@ -4411,7 +4411,7 @@ namespace dx11z
     {
         const std::uint32_t triangles = (count >> 8) & 0xFF;
         m_GlassShapeValid = shape && (count & 0xFF) <= 8 && triangles <= nfs5_live::Consumer::MirrorMeshMax;
-        m_GlassMeshCount = m_GlassShapeValid ? triangles : 0;
+        m_GlassMeshCount = m_GlassShapeValid ? triangles : 0; m_GlassMasked = (count >> 16) & 1; // NL_SetSideMask( 2 ), this frame
         if (m_GlassShapeValid) { std::memcpy( m_GlassShape, shape, sizeof( m_GlassShape ) ); m_GlassShapeCount = count & 0xFF; }
         if (m_GlassMeshCount) std::memcpy( m_GlassMesh, shape + 28, m_GlassMeshCount * 15 * sizeof( float ) );
         return nfs5_live::Ok;

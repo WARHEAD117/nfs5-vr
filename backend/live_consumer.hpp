@@ -62,7 +62,7 @@ public:
  // The car mirror's glass outline in its quad's (s, t), 0..1, count of 8 points (null/0: the whole quad), convex.
  void setMirrorShape(const float outline[16],unsigned count);
  static constexpr unsigned MirrorMeshMax=32; // triangles of a faceted interior glass (993): 9 coordinates each, then 6 (s, t) each; 0: flat
- void setMirrorMesh(const float*mesh,unsigned count);
+ void setMirrorMesh(const float*mesh,unsigned count,bool masked=false); // masked: cut by setSideMask(2)
  // Side mirror 0/1 this frame: glass corners (TL, TR, BL, BR, source space) and outline in their (s, t) (count of 8 points).
  void setSideMirror(unsigned side,const float corners[12],const float outline[16],unsigned count,bool valid,const float*mesh=nullptr,unsigned meshCount=0,bool masked=false);
  // A side mirror's black glass (64 x 64 coverage of its rectangle, rows down t): with masked, the image only where it is half or more.

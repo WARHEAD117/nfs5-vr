@@ -1061,7 +1061,9 @@ static void placeCarGlass(){if(!nlSetMirrorHold||!camOwned)return;const U32 car=
  const int mesh=named?named->mesh:entry->mesh;const unsigned triangles=mesh>=0?unsigned(mirror_points::kMeshes[mesh].count):0; // faceted glass: the image goes on its triangles
  if(triangles){const float*d=mirror_points::kMeshes[mesh].data;toSource(d,shape+28,3*triangles);std::memcpy(shape+28+9*triangles,d+9*triangles,6*triangles*sizeof(float));}
  for(float f:out)if(!std::isfinite(f))return;for(unsigned j=0;j<28+15*triangles;++j)if(!std::isfinite(shape[j]))return;
- if(nlSetMirrorShape)nlSetMirrorShape(shape,U32(count)|triangles<<8);if(nlSetMirrorHold(out,1)==nfs5_live::Ok)++glassHeldFrames;}
+ const int maskIndex=named?named->mask:entry->mask;
+ const bool masked=triangles&&maskIndex>=0&&nlSetSideMask&&nlSetSideMask(2,mirror_points::kMasks[maskIndex],U32(sizeof mirror_points::kMasks[0]))==nfs5_live::Ok; // the glass the game paints: the image goes there
+ if(nlSetMirrorShape)nlSetMirrorShape(shape,U32(count)|triangles<<8|U32(masked)<<16);if(nlSetMirrorHold(out,1)==nfs5_live::Ok)++glassHeldFrames;}
 // The speedometer and tachometer dials, fixed in the car like the mirror glass: the offline table (dash_points_table.hpp,
 // from the car models, by the car's name) gives each dial square in CRP model coordinates; every cockpit render the
 // driver gets its corners in this render's source-camera coordinates (TL, TR, BL, BR of the HUD gauge image, lifted in

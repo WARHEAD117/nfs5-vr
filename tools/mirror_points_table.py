@@ -15,26 +15,26 @@ Runtime key: the base cockpit camera offset (|x|, y, z) as eye_points.hpp; style
 an entry. Different glasses on one key (959 and 993) are told apart by the car's half width and length
 (car+0x3A8, +0x3B0; here the active LOD 5 articles' bounds with the origin, as 0x43DE90): the nearest wins.
 Checked in game with [Dx11] VrCarMirrorCheck=1 (the glass matched in the game's TL against this one, per frame).
-Visible glass: most glass textures (interior page, CRP 'sf' 1, tools/fsh.py) paint a light frame or leave a
-transparent one round the black glass (901, 930, 959, 964, 993, ...), so the mirror image is drawn on the glass only:
-the bounding box of its dark opaque texels inside the glass's texture rectangle (else the opaque ones), mapped onto the glass
-(texture coordinates are affine on it), as `visible` corners. The model `corners` stay for the check.
-Glasses of more than four corners carry the picture on their own triangles (`mesh`), each cut to the black part of its
-texture; `visible` is the rectangle round them. The 993 and GT2 are not flat (10 mm from front to back): a flat picture
-went through the glass, its upper corners stood in front as black wedges and the picture's own corners looked out beside
-the housing. The 996 and GT3 spread a square texture over an oval: the rectangle left black strips above and below it.
-(Before: a rectangle cut to an outline of at most 8 points in its (s, t); the fields stay, unused.)
+Visible glass (glass_mask.py): the mirror image goes on all the glass's triangles (`mesh`; `visible` is the rectangle round
+them), but only where the game paints the glass (interior page, CRP 'sf' 1, tools/fsh.py: black, inside a light frame or a
+transparent one that shows the housing: 901, 930, 959, 964, 993, 996, ...) and a narrow frame inside its edge (`mask`).
+(Before: the two big triangles of a rectangular glass left its ends black on the 901, 959, 964 and 356 A Speedster, and the
+930's, 993's and Boxster's image had next to no frame.) The 993 and GT2 are not flat (10 mm from front to back): a flat
+picture went through the glass.
 """
 import sys, os, glob
-from paths import CAR_MODEL
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mirror_glass_table as mg
 import eye_points_table as ep
 import fsh
+from glass_mask import INSIDE, MASK, glass_mask
+from paths import CAR_MODEL
 
 SAME_GLASS = 0.001
+_masks = {}  # those made already
+_pages = {}
 
 
 def rectangle(tris):
@@ -59,24 +59,6 @@ def cropped(tris, uvbox):
     return np.array(sorted(top, key=lambda p: -p[0]) + sorted(bottom, key=lambda p: -p[0]))  # left (CRP +x) first
 
 
-def within(V, C):
-    """visible corners V kept on the glass rectangle C and square with it: the box their corners leave inside in C's
-    (s, t), cut to 0..1. The texture of some glasses is not an affine map of the glass (the 901's: its uv fit came out
-    sheared 1.1 cm and wider than the glass, so the mirror image leaned out of its housing)."""
-    o, a, b = C[0], C[1] - C[0], C[2] - C[0]
-    st = np.linalg.lstsq(np.stack([a, b], 1), (V - o).T, rcond=None)[0].T  # TL, TR, BL, BR
-    # Within 3 mm of the glass and of square: kept as found (the 930's polygon outline is cut against it).
-    ms, mt = 0.003 / np.linalg.norm(a), 0.003 / np.linalg.norm(b)
-    if (st[:, 0] >= -ms).all() and (st[:, 0] <= 1 + ms).all() and (st[:, 1] >= -mt).all() and (st[:, 1] <= 1 + mt).all() and \
-       abs(st[0, 0] - st[2, 0]) <= ms and abs(st[1, 0] - st[3, 0]) <= ms and abs(st[0, 1] - st[1, 1]) <= mt and abs(st[2, 1] - st[3, 1]) <= mt:
-        return V
-    s0, s1 = max(0.0, st[0, 0], st[2, 0]), min(1.0, st[1, 0], st[3, 0])
-    t0, t1 = max(0.0, st[0, 1], st[1, 1]), min(1.0, st[2, 1], st[3, 1])
-    if s1 - s0 < 0.2 or t1 - t0 < 0.2: return C
-    return np.array([o + s * a + t * b for t in (t0, t1) for s in (s0, s1)])
-
-
-_pages = {}
 def interior_page(d):
     """the interior texture page (tpage 3, file2 = interior.fsh, CRP 'sf' 1), RGBA 256x256, or None"""
     # Keyed by the file's contents, not id(d): ids of freed files are reused, and a car got another car's texture page
@@ -86,78 +68,6 @@ def interior_page(d):
         sf = [m for m in mg.misc(d) if m['typ'] == 'sf' and m['idx'] == 1]
         _pages[key] = fsh.page(d[sf[0]['data']:]) if sf else None
     return _pages[key]
-
-
-def opaque_box(page, uvbox):
-    """the mirror's own part of the glass texture inside uvbox (u0, u1, v0, v1) as a uv box: its dark opaque texels
-    (luminance < 60, alpha >= 128: the black glass, inside the light frame most textures paint round it), else its
-    opaque ones, else uvbox (all or none of them)"""
-    if page is None: return uvbox
-    u0, u1, v0, v1 = uvbox; S = page.shape[0]
-    x0, x1 = int(np.floor(u0 * S + 0.5)), int(np.ceil(u1 * S - 0.5)); y0, y1 = int(np.floor(v0 * S + 0.5)), int(np.ceil(v1 * S - 0.5))
-    c = page[max(y0, 0):y1, max(x0, 0):x1].astype(int)
-    a = (c[..., 3] >= 128) & (c[..., :3].mean(2) < 60)
-    if not a.any() or a.all(): a = c[..., 3] >= 128
-    if not a.any() or a.all(): return uvbox
-    ys, xs = np.nonzero(a)
-    return (max(u0, (x0 + xs.min()) / S), min(u1, (x0 + xs.max() + 1) / S), max(v0, (y0 + ys.min()) / S), min(v1, (y0 + ys.max() + 1) / S))
-
-
-def facets(tris, uvbox):
-    """(triangles [3 CRP points, 3 (s, t)], the rectangle V round them) of a faceted glass: what lies in uvbox (u0, u1, v0, v1)
-    of its texture, (s, t) in V straight across its plane"""
-    polygons = []
-    for t, _, _ in tris:
-        poly = [np.array([*c[0], *c[1]], float) for c in t]
-        for k, sign, value in ((3, 1, uvbox[0]), (3, -1, uvbox[1]), (4, 1, uvbox[2]), (4, -1, uvbox[3])):
-            out = []
-            for i in range(len(poly)):
-                a, b = poly[i], poly[(i + 1) % len(poly)]
-                da, db = sign * (a[k] - value), sign * (b[k] - value)
-                if da >= 0: out.append(a)
-                if (da >= 0) != (db >= 0): out.append(a + da / (da - db) * (b - a))
-            poly = out
-            if not poly: break
-        if len(poly) >= 3: polygons.append([p[:3] for p in poly])
-    flat = [(tuple((tuple(p), (0, 0)) for p in (q[0], q[i], q[i + 1])), np.cross(q[i] - q[0], q[i + 1] - q[0]), 0) for q in polygons for i in range(1, len(q) - 1)]
-    flat = [f for f in flat if np.linalg.norm(f[1]) > 2e-7]   # no slivers (0.1 mm2)
-    if sum(f[1] for f in flat) @ np.array([0, 0, -1.0]) < 0: flat = [(t, -n, m) for t, n, m in flat]
-    V = rectangle(flat)   # rectangle() takes the mean of the normals: here of the areas
-    a, b = V[1] - V[0], V[2] - V[0]
-    st = lambda p: ((np.array(p) - V[0]) @ a / (a @ a), (np.array(p) - V[0]) @ b / (b @ b))
-    return [(np.array([c[0] for c in t]), np.array([st(c[0]) for c in t])) for t, _, _ in flat], V
-
-
-def outline(tris, V):
-    """the glass polygon (convex hull of its vertices) in (s, t) of the visible corners V, cut to 0..1; [] when it fills them"""
-    P = np.array([c[0] for t, _, _ in tris for c in t], float)
-    M = np.stack([V[1] - V[0], V[2] - V[0]], 1)
-    st = np.linalg.lstsq(M, (P - V[0]).T, rcond=None)[0].T
-    pts = sorted({(round(float(a), 4), round(float(b), 4)) for a, b in st})
-    def cross(o, a, b): return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    hull = []
-    for seq in (pts, pts[::-1]):  # monotone chain
-        h = []
-        for p in seq:
-            while len(h) >= 2 and cross(h[-2], h[-1], p) <= 1e-9: h.pop()
-            h.append(p)
-        hull += h[:-1]
-    for k, sgn, val in ((0, 1, 0.0), (0, -1, 1.0), (1, 1, 0.0), (1, -1, 1.0)):  # clip to the unit square
-        out = []
-        for i in range(len(hull)):
-            a, b = hull[i], hull[(i + 1) % len(hull)]
-            ina, inb = sgn * (a[k] - val) >= 0, sgn * (b[k] - val) >= 0
-            if ina: out.append(a)
-            if ina != inb:
-                f = (val - a[k]) / (b[k] - a[k]); out.append((a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])))
-        hull = out
-        if not hull: return []
-    area = 0.5 * abs(sum(hull[i][0] * hull[(i + 1) % len(hull)][1] - hull[(i + 1) % len(hull)][0] * hull[i][1] for i in range(len(hull))))
-    if area > 0.98: return []
-    while len(hull) > 8:  # drop the vertex whose removal loses the least area
-        i = min(range(len(hull)), key=lambda i: abs(cross(hull[i - 1], hull[i], hull[(i + 1) % len(hull)])))
-        hull.pop(i)
-    return [(float(a), float(b)) for a, b in hull]
 
 
 def style_glass(car, d, A, st):
@@ -178,13 +88,17 @@ def style_glass(car, d, A, st):
     else:
         uv = np.array([c[1] for t, _, _ in tris for c in t]); box = (uv[:, 0].min(), uv[:, 0].max(), uv[:, 1].min(), uv[:, 1].max())
         C = rectangle(tris)
-    shown = opaque_box(interior_page(d), box)
-    V = within(cropped(tris, shown), C) if shown != box or mode == 'faceted' else C
-    mesh = None
-    if mode != 'rectangle': mesh, V = facets(by[1][0][2] if 1 in by else tris, shown)
-    shape = outline(tris, V) if mode != 'rectangle' and not mesh else []
+    if mode != 'faceted':  # the whole face: the two big triangles of a rectangle leave out its ends (901, 959, 964, 914, 935, 356 A Speedster)
+        have = {tuple(np.round(p, 5)) for p in tris[0][2]}
+        tris = next(f for f in mg.faces(d) if f['art'] == art and f['lvl'] >> 12 == lod and any({tuple(np.round(p, 5)) for p in t[2]} == have for t in f['tris']))['tris']
+    elif 1 in by: tris = by[1][0][2]
+    V = rectangle(tris); a, b = V[1] - V[0], V[2] - V[0]; W, H = np.linalg.norm(a), np.linalg.norm(b)
+    P = np.array([[c[0] for c in t] for t, _, _ in tris], float); uv = np.array([[c[1] for c in t] for t, _, _ in tris], float)
+    st = np.stack([(P - V[0]) @ a / W, (P - V[0]) @ b / H], -1); page = interior_page(d); key = (page.tobytes(), np.round(st, 5).tobytes(), np.round(uv, 5).tobytes())
+    if key not in _masks: _masks[key] = glass_mask(page, st, uv, st, (0.0, W, 0.0, H), None, **INSIDE)
+    mask, paint = _masks[key]; mesh = [(p, q / (W, H)) for p, q in zip(P, st)]
     gap = float(np.linalg.norm(rectangle(by[1][0][2]).mean(0) - C.mean(0))) if lod == 2 and 1 in by else None
-    return dict(art=art, mode=mode, lod=lod, ext=ext, crp=C, visible=V, shape=shape, mesh=mesh, cut=shown != box, lod_gap=gap)
+    return dict(art=art, mode=mode, lod=lod, ext=ext, crp=C, visible=V, shape=[], mesh=mesh, mask=mask, paint=paint, lod_gap=gap)
 
 
 def build(cm):
@@ -209,11 +123,11 @@ def groups(rows):
         glasses = []
         for r in rs:
             g = next((g for g in glasses if np.abs(g['crp'] - r['glass']['crp']).max() < SAME_GLASS), None)
-            if g is None: glasses.append(dict(crp=r['glass']['crp'], visible=r['glass']['visible'], shape=r['glass']['shape'], mesh=r['glass']['mesh'], rows=[r]))
+            if g is None: glasses.append(dict(crp=r['glass']['crp'], visible=r['glass']['visible'], shape=r['glass']['shape'], mesh=r['glass']['mesh'], mask=r['glass']['mask'], rows=[r]))
             else: g['rows'].append(r)
         for g in glasses:
             E = np.array([r['glass']['ext'] for r in g['rows']])
-            table.append(dict(key=key, crp=g['crp'], visible=g['visible'], shape=g['shape'], mesh=g['mesh'], ext=E.mean(0), rows=g['rows'], shared=len(glasses) > 1))
+            table.append(dict(key=key, crp=g['crp'], visible=g['visible'], shape=g['shape'], mesh=g['mesh'], mask=g['mask'], ext=E.mean(0), rows=g['rows'], shared=len(glasses) > 1))
     return table
 
 
@@ -228,7 +142,7 @@ def named_entries(rows, cm):
         g = r['glass']; sig = (c['name'], round(float(g['ext'][1]), 3), tuple(np.round(g['crp'].reshape(-1), 4)))
         if sig in seen: continue  # the F cars are their factory car
         seen.add(sig)
-        out.append(dict(name=c['name'], model=c['model'], style=c['style'], style_name=r['name'], H=float(g['ext'][1]), crp=g['crp'], visible=g['visible'], shape=g['shape'], mesh=g['mesh']))
+        out.append(dict(name=c['name'], model=c['model'], style=c['style'], style_name=r['name'], H=float(g['ext'][1]), crp=g['crp'], visible=g['visible'], shape=g['shape'], mesh=g['mesh'], mask=g['mask']))
     return out
 
 
@@ -242,10 +156,17 @@ def mesh_index(meshes, mesh):
     return len(meshes) - 1
 
 
-def tail(t, meshes):
-    """visible corners, outline (8 s/t pairs), its point count and the glass mesh, as C initialisers"""
+def mask_index(masks, mask):
+    """the place of a mask in kMasks (added when new)"""
+    k = next((i for i, m in enumerate(masks) if np.array_equal(m, mask)), None)
+    if k is None: k = len(masks); masks.append(mask)
+    return k
+
+
+def tail(t, meshes, masks):
+    """visible corners, outline (8 s/t pairs), its point count, the glass mesh and its mask, as C initialisers"""
     sh = list(t['shape']) + [(0.0, 0.0)] * (8 - len(t['shape']))
-    return '{%s}, {%s}, %d, %d' % (', '.join('%.4ff' % v for v in t['visible'].reshape(-1)), ', '.join('%.3ff, %.3ff' % p for p in sh), len(t['shape']), mesh_index(meshes, t['mesh']))
+    return '{%s}, {%s}, %d, %d, %d' % (', '.join('%.4ff' % v for v in t['visible'].reshape(-1)), ', '.join('%.3ff, %.3ff' % p for p in sh), len(t['shape']), mesh_index(meshes, t['mesh']), mask_index(masks, t['mask']))
 
 
 def header(table, named=()):
@@ -255,29 +176,30 @@ def header(table, named=()):
              "// game's cockpit camera offset 0x5CF620) = (-x, y - H, -z) with the game's half height H of the car at car+0x3AC.",
              '// Keyed by that offset (|x|, y, z; x is negated in mirror mode); several glasses on one key (959 and 993) are',
              "// told apart by the car's half width and length (car+0x3A8, +0x3B0): the nearest wins. Cars without an",
-             '// interior mirror (550, 928, GT1) have no entry. visible: the corners of the opaque part of the glass texture (the',
-             '// mirror image goes there; its transparent frame shows the housing); outline: a polygon glass in visible\'s (s, t),',
-             '// 0..1 (s toward TR, t toward BL), convex, outlineCount points (0: the whole rectangle). mesh: index in kMeshes of a',
-             '// glass of more than four corners (its triangles, 9 coordinates each, then their (s, t), 6 each; the image goes on them), -1: flat.',
+             '// interior mirror (550, 928, GT1) have no entry. visible: the corners of the rectangle round the whole glass; outline:',
+             '// not used any more (outlineCount 0). mesh: index in kMeshes of the glass\'s triangles (9 coordinates each, then their',
+             '// (s, t) in visible, 6 each: s toward TR, t toward BL); the image goes on them where the mask (index in kMasks) is at',
+             '// half or above: the glass the game paints (glass_mask.py), rows down t.',
              '#pragma once', '', '#include <cmath>', '#include <cstring>', '', 'namespace mirror_points', '{',
-             '    struct Entry { float x, y, z, halfWidth, halfLength; float corners[12]; float visible[12]; float outline[16]; int outlineCount; int mesh; };',
+             '    struct Entry { float x, y, z, halfWidth, halfLength; float corners[12]; float visible[12]; float outline[16]; int outlineCount; int mesh; int mask; };',
              '    inline constexpr Entry kEntries[] = {']
-    meshes = []
+    meshes, masks = [], []
     for t in table:
         x, y, z = t['rows'][0]['key']
         cs = ', '.join('%.4ff' % v for v in t['crp'].reshape(-1))
-        lines.append('        {%.6ff, %.6ff, %.6ff, %.3ff, %.3ff, {%s}, %s}, // %s' % (abs(x), y, z, t['ext'][0], t['ext'][2], cs, tail(t, meshes), ep.label(t['rows'])))
+        lines.append('        {%.6ff, %.6ff, %.6ff, %.3ff, %.3ff, {%s}, %s}, // %s' % (abs(x), y, z, t['ext'][0], t['ext'][2], cs, tail(t, meshes, masks), ep.label(t['rows'])))
     lines += ['    };',
               "    // By the car's name (car+0x760, the .sim name; tools/car_list.py): each car and body style its own glass. Cop cars share",
               "    // their civilian car's name: the entry whose half height (this table's estimate) is nearest the game's (car+0x3AC) wins.",
-              '    struct Named { const char * name; float halfHeight; float corners[12]; float visible[12]; float outline[16]; int outlineCount; int mesh; };',
+              '    struct Named { const char * name; float halfHeight; float corners[12]; float visible[12]; float outline[16]; int outlineCount; int mesh; int mask; };',
               '    inline constexpr Named kNamed[] = {']
     for n in named:
         cs = ', '.join('%.4ff' % v for v in n['crp'].reshape(-1))
-        lines.append('        {"%s", %.3ff, {%s}, %s}, // %s style %d (%s)' % (n['name'], n['H'], cs, tail(n, meshes), n['model'], n['style'], n['style_name']))
+        lines.append('        {"%s", %.3ff, {%s}, %s}, // %s style %d (%s)' % (n['name'], n['H'], cs, tail(n, meshes, masks), n['model'], n['style'], n['style_name']))
     lines += ['    };', '    constexpr int MaxMesh = %d;' % max([len(m) // 15 for m in meshes] or [1]),
               '    struct Mesh { int count; float data[MaxMesh * 15]; };', '    inline constexpr Mesh kMeshes[] = {']
     lines += ['        {%d, {%s}},' % (len(m) // 15, ', '.join('%.4ff' % v for v in m)) for m in meshes] or ['        {},']
+    lines += ['    };', '    constexpr int MaskSize = %d;' % MASK, '    inline constexpr unsigned char kMasks[][MaskSize * MaskSize] = {'] + ['        {%s},' % ','.join(str(int(v)) for v in m.reshape(-1)) for m in masks]
     lines += ['    };',
               "    // Named entry for the car's name and the game's half height of the car, or nullptr.",
               '    inline const Named * FindNamed( const char * name, float halfHeight )',

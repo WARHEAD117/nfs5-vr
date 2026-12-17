@@ -99,7 +99,7 @@ struct Consumer::Impl {
  void gpuEnd(){if(gpuOpen<0)return;auto&g=gpuTimers[gpuOpen];context->End(g.end.get());context->End(g.disjoint.get());g.pending=true;gpuOpen=-1;}
  bool tlEyes=false,tlCleared=false,tlHudDrawn=false; // TL path: eye targets cleared once per recording owner, HUD once per frame
  float screenSize[2]{};float quadMap[4]{0,0,1,1};float quadSource=0; // quadMap: game screen rectangle inside the last 2D quad image (x,y,w,h, 0..1)
- float mirrorRect[4]{},mirrorLogical[2]{};bool mirrorValid=false;float mirrorQuad[12]{};bool mirrorQuadValid=false;float mirrorShape[16]{};unsigned mirrorShapeCount=0;float mirrorMesh[Consumer::MirrorMeshMax*15]{};unsigned mirrorMeshCount=0; /* glass outline in the quad's (s, t) (setMirrorShape) *//* side mirrors (setSideMirror, sideMirrorEye): per side its glass and outline this flip, its eye images, held as the car's mirror's */PreviewTarget sideTargets[2][2];float sideQuad[2][12]{},sideShape[2][16]{};unsigned sideShapeCount[2]{},sideHold[2]{};float sideMesh[2][16*15]{};unsigned sideMeshCount[2]{};bool sideMasked[2]{},sideMaskDirty[2]{};unsigned char sideMask[2][Consumer::SideMaskBytes]{};ComPtr<ID3D11Texture2D>sideMaskTex[2];ComPtr<ID3D11ShaderResourceView>sideMaskView[2];bool sideQuadValid[2]{},sideCleared[2][2]{},sideDrawn[2]{},sideHeld[2]{};ComPtr<ID3D11VertexShader>mirrorVS;ComPtr<ID3D11PixelShader>mirrorPS;ComPtr<ID3D11Buffer>mirrorConstants;ComPtr<ID3D11RasterizerState>mirrorRaster;ComPtr<ID3D11DepthStencilState>mirrorDepth;std::uint64_t mirrorQuadFrames=0;
+ float mirrorRect[4]{},mirrorLogical[2]{};bool mirrorValid=false;float mirrorQuad[12]{};bool mirrorQuadValid=false;float mirrorShape[16]{};unsigned mirrorShapeCount=0;float mirrorMesh[Consumer::MirrorMeshMax*15]{};unsigned mirrorMeshCount=0; /* glass outline in the quad's (s, t) (setMirrorShape) *//* side mirrors (setSideMirror, sideMirrorEye): per side its glass and outline this flip, its eye images, held as the car's mirror's */PreviewTarget sideTargets[2][2];float sideQuad[2][12]{},sideShape[2][16]{};unsigned sideShapeCount[2]{},sideHold[2]{};float sideMesh[2][16*15]{};unsigned sideMeshCount[2]{};bool sideMasked[3]{},sideMaskDirty[3]{};unsigned char sideMask[3][Consumer::SideMaskBytes]{};ComPtr<ID3D11Texture2D>sideMaskTex[3];ComPtr<ID3D11ShaderResourceView>sideMaskView[3]; /* [2]: the car mirror's */bool sideQuadValid[2]{},sideCleared[2][2]{},sideDrawn[2]{},sideHeld[2]{};ComPtr<ID3D11VertexShader>mirrorVS;ComPtr<ID3D11PixelShader>mirrorPS;ComPtr<ID3D11Buffer>mirrorConstants;ComPtr<ID3D11RasterizerState>mirrorRaster;ComPtr<ID3D11DepthStencilState>mirrorDepth;std::uint64_t mirrorQuadFrames=0;
  bool eyesShown=false; // the last flip drew the world into the eyes (desktop eye view)
  float menuMap[4]{0,0,1,1}; // where the letterboxed menu screen sits in the panel (pointer mapping)
  HudPanelLayer panels; // the floating HUD cut into pieces placed in the cockpit while racing (hud_panels_layer.hpp)
@@ -184,13 +184,14 @@ struct Consumer::Impl {
  HRESULT ensureMirrorShader(){
   HRESULT hr=S_OK;if(!mirrorVS){using Compile=HRESULT(WINAPI*)(LPCVOID,SIZE_T,LPCSTR,const D3D_SHADER_MACRO*,ID3DInclude*,LPCSTR,LPCSTR,UINT,UINT,ID3DBlob**,ID3DBlob**);auto lib=GetModuleHandleW(L"d3dcompiler_47.dll");if(!lib)lib=GetModuleHandleW(L"d3dcompiler_43.dll");auto compile=lib?reinterpret_cast<Compile>(reinterpret_cast<void*>(GetProcAddress(lib,"D3DCompile"))):nullptr;if(!compile)return E_NOINTERFACE;
    // g/n: the glass outline (polygon glasses: 930, 996, GT3, Boxster) in the quad's (s, t); pixels outside it show the game's glass.
-   // n.y: one triangle of a glass (side mirrors), its texture coordinates outside 0..1 left to the game's glass (the frame).
-   // n.z: the black glass's mask (t1, the side mirror's rectangle): the image where it covers half (a round glass's chrome ring stays the game's).
-   const char shader[]="cbuffer C:register(b0){float4 p[4];float4 u[4];float4 g[4];float4 n;};Texture2D tx:register(t0);Texture2D mk:register(t1);SamplerState sm:register(s0);struct O{float4 p:SV_Position;float2 u:TEXCOORD0;float2 s:TEXCOORD1;};"
-    "O V(uint i:SV_VertexID){const uint k[6]={0,1,2,2,1,3};O o;o.p=p[k[i]];o.u=u[k[i]].xy;o.s=float2(k[i]&1,k[i]>>1);return o;}"
+   // u: xy the picture's coordinates, zw the place (s, t) on the glass's rectangle.
+   // n.y: one triangle of a glass, its (s, t) outside 0..1 left to the game's glass (the frame).
+   // n.z: the glass's mask (t1, over its rectangle): the image where it is at half or above (the frame the game paints stays the game's).
+   const char shader[]="cbuffer C:register(b0){float4 p[4];float4 u[4];float4 g[4];float4 n;};Texture2D tx:register(t0);Texture2D mk:register(t1);SamplerState sm:register(s0);struct O{float4 p:SV_Position;float4 u:TEXCOORD0;float2 s:TEXCOORD1;};"
+    "O V(uint i:SV_VertexID){const uint k[6]={0,1,2,2,1,3};O o;o.p=p[k[i]];o.u=u[k[i]];o.s=float2(k[i]&1,k[i]>>1);return o;}"
     "float2 G(uint j){float4 q=g[j>>1];return (j&1)?q.zw:q.xy;}"
-    "float4 P(O o):SV_Target{if(n.y>0&&(any(o.u<0)||any(o.u>1)))discard;if(n.z>0&&mk.Sample(sm,o.u).r<.5)discard;uint c=(uint)n.x;if(c>=3){float sg=0;bool outside=false;for(uint j=0;j<8;++j){if(j>=c)break;float2 a=G(j),b=G((j+1)%c);float cr=(b.x-a.x)*(o.s.y-a.y)-(b.y-a.y)*(o.s.x-a.x);"
-    "if(abs(cr)<1e-7)continue;if(sg==0)sg=sign(cr);else if(sign(cr)!=sg)outside=true;}if(outside)discard;}return float4(tx.Sample(sm,o.u).rgb,1);}";
+    "float4 P(O o):SV_Target{if(n.y>0&&(any(o.u.zw<0)||any(o.u.zw>1)))discard;if(n.z>0&&mk.Sample(sm,o.u.zw).r<.5)discard;uint c=(uint)n.x;if(c>=3){float sg=0;bool outside=false;for(uint j=0;j<8;++j){if(j>=c)break;float2 a=G(j),b=G((j+1)%c);float cr=(b.x-a.x)*(o.s.y-a.y)-(b.y-a.y)*(o.s.x-a.x);"
+    "if(abs(cr)<1e-7)continue;if(sg==0)sg=sign(cr);else if(sign(cr)!=sg)outside=true;}if(outside)discard;}return float4(tx.Sample(sm,o.u.xy).rgb,1);}";
    ComPtr<ID3DBlob>vs,ps,error;if(FAILED(hr=compile(shader,sizeof(shader)-1,nullptr,nullptr,nullptr,"V","vs_4_0",D3DCOMPILE_ENABLE_STRICTNESS,0,vs.put(),error.put()))||FAILED(hr=compile(shader,sizeof(shader)-1,nullptr,nullptr,nullptr,"P","ps_4_0",D3DCOMPILE_ENABLE_STRICTNESS,0,ps.put(),error.put())))return hr;
    if(FAILED(hr=device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,mirrorVS.put()))||FAILED(hr=device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,mirrorPS.put())))return hr;
    D3D11_BUFFER_DESC bd{};bd.ByteWidth=208;bd.Usage=D3D11_USAGE_DEFAULT;bd.BindFlags=D3D11_BIND_CONSTANT_BUFFER;if(FAILED(hr=device->CreateBuffer(&bd,nullptr,mirrorConstants.put())))return hr;
@@ -213,11 +214,11 @@ struct Consumer::Impl {
   const float whole[4][2]{{0,0},{1,0},{0,1},{1,1}};
   ID3D11ShaderResourceView*image=stereo?mirrorTargets[eyeIndex].view.get():menuView.get();const auto&area=stereo?whole:inset;
   if(!mirrorMeshCount)return glassQuad(image,mirrorQuad,area,mirrorShape,mirrorShapeCount,e,target);
-  // A glass of more than four corners (930, 993, 996, Boxster; the 993's is not flat): on its own triangles, as the door mirrors.
-  const float*st=mirrorMesh+9*mirrorMeshCount;hr=S_FALSE;
-  for(unsigned t=0;t<mirrorMeshCount;++t){float quad[12],uv[4][2];std::memcpy(quad,mirrorMesh+9*t,36);std::memcpy(quad+9,mirrorMesh+9*t+6,12);
-   for(unsigned k=0;k<4;++k){const float*p=st+6*t+2*(k<3?k:2);uv[k][0]=area[0][0]+p[0]*(area[1][0]-area[0][0]);uv[k][1]=area[0][1]+p[1]*(area[2][1]-area[0][1]);}
-   if(glassQuad(image,quad,uv,mirrorShape,0,e,target,true)==S_OK)hr=S_OK;}
+  // On the glass's own triangles (the 993's is not flat), cut by its mask, as the door mirrors.
+  const float*st=mirrorMesh+9*mirrorMeshCount;ID3D11ShaderResourceView*mask=sideMasked[2]?sideMaskSRV(2):nullptr;hr=S_FALSE;
+  for(unsigned t=0;t<mirrorMeshCount;++t){float quad[12],uv[4][2],on[8];std::memcpy(quad,mirrorMesh+9*t,36);std::memcpy(quad+9,mirrorMesh+9*t+6,12);
+   for(unsigned k=0;k<4;++k){const float*p=st+6*t+2*(k<3?k:2);on[2*k]=p[0];on[2*k+1]=p[1];uv[k][0]=area[0][0]+p[0]*(area[1][0]-area[0][0]);uv[k][1]=area[0][1]+p[1]*(area[2][1]-area[0][1]);}
+   if(glassQuad(image,quad,uv,mirrorShape,0,e,target,true,mask,on)==S_OK)hr=S_OK;}
   return hr;}
  // A side mirror's eye image on its glass (only once its pass has drawn one).
  HRESULT drawSideQuad(unsigned side,const nfs5_live::Eye&e,PreviewTarget&target,unsigned eyeIndex){
@@ -231,18 +232,18 @@ struct Consumer::Impl {
   for(unsigned t=0;t<n;++t){float quad[12];std::memcpy(quad,m+9*t,36);std::memcpy(quad+9,m+9*t+6,12);const float uv[4][2]{{st[6*t],st[6*t+1]},{st[6*t+2],st[6*t+3]},{st[6*t+4],st[6*t+5]},{st[6*t+4],st[6*t+5]}};
    if(glassQuad(sideTargets[side][eyeIndex].view.get(),quad,uv,sideShape[side],0,e,target,true,mask)==S_OK)hr=S_OK;}
   return hr;}
- // The side mirror's mask as a 32 x 32 R8 texture, uploaded when it changed; null when it cannot be made (then uncut).
+ // A mirror's mask (door mirror 0, 1; 2: the car mirror) as an R8 texture, uploaded when it changed; null when it cannot be made (then uncut).
  ID3D11ShaderResourceView*sideMaskSRV(unsigned side){
   if(!sideMaskTex[side]){D3D11_TEXTURE2D_DESC td{};td.Width=td.Height=Consumer::SideMaskSize;td.MipLevels=td.ArraySize=1;td.Format=DXGI_FORMAT_R8_UNORM;td.SampleDesc.Count=1;td.Usage=D3D11_USAGE_DEFAULT;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
    if(FAILED(device->CreateTexture2D(&td,nullptr,sideMaskTex[side].put()))||FAILED(device->CreateShaderResourceView(sideMaskTex[side].get(),nullptr,sideMaskView[side].put()))){sideMaskTex[side].reset();sideMaskView[side].reset();return nullptr;}sideMaskDirty[side]=true;}
   if(sideMaskDirty[side]){context->UpdateSubresource(sideMaskTex[side].get(),0,nullptr,sideMask[side],Consumer::SideMaskSize,0);sideMaskDirty[side]=false;}
   return sideMaskView[side].get();}
  // A textured quad on a glass (corners TL, TR, BL, BR in source space), cut to its outline, depth tested: shaders from drawMirrorQuad.
- HRESULT glassQuad(ID3D11ShaderResourceView*view,const float quad[12],const float uv[4][2],const float shape[16],unsigned shapeCount,const nfs5_live::Eye&e,PreviewTarget&target,bool triangle=false,ID3D11ShaderResourceView*mask=nullptr){
+ HRESULT glassQuad(ID3D11ShaderResourceView*view,const float quad[12],const float uv[4][2],const float shape[16],unsigned shapeCount,const nfs5_live::Eye&e,PreviewTarget&target,bool triangle=false,ID3D11ShaderResourceView*mask=nullptr,const float*st=nullptr){ // st: the corners' (s, t) on the mask (4 pairs), else uv
   const float*m=e.eyeFromSource,*c=e.clipFromEye;float cb[52]{};std::memcpy(cb+32,shape,16*sizeof(float));cb[48]=float(shapeCount);cb[49]=triangle?1.f:0.f;cb[50]=mask?1.f:0.f;
   for(unsigned v=0;v<4;++v){const float*s=quad+v*3;float eye[3];for(unsigned r=0;r<3;++r)eye[r]=m[r*4]*s[0]+m[r*4+1]*s[1]+m[r*4+2]*s[2]+m[r*4+3];
    if(!(eye[2]>1e-4f))return S_FALSE; // behind this eye: skip
-   cb[v*4]=eye[0]*c[0]+eye[2]*c[2];cb[v*4+1]=eye[1]*c[5]+eye[2]*c[6];cb[v*4+2]=reversed?eye[2]*(1-c[10])-c[11]:eye[2]*c[10]+c[11];cb[v*4+3]=eye[2];cb[16+v*4]=uv[v][0];cb[16+v*4+1]=uv[v][1];}
+   cb[v*4]=eye[0]*c[0]+eye[2]*c[2];cb[v*4+1]=eye[1]*c[5]+eye[2]*c[6];cb[v*4+2]=reversed?eye[2]*(1-c[10])-c[11]:eye[2]*c[10]+c[11];cb[v*4+3]=eye[2];cb[16+v*4]=uv[v][0];cb[16+v*4+1]=uv[v][1];cb[16+v*4+2]=st?st[2*v]:uv[v][0];cb[16+v*4+3]=st?st[2*v+1]:uv[v][1];}
   context->UpdateSubresource(mirrorConstants.get(),0,nullptr,cb,0,0);
   context->ClearState();ID3D11RenderTargetView*rt=target.rtv.get();context->OMSetRenderTargets(1,&rt,target.dsv.get());const D3D11_VIEWPORT vp{0,0,float(target.width),float(target.height),0,1};context->RSSetViewports(1,&vp);context->RSSetState(mirrorRaster.get());context->OMSetDepthStencilState(mirrorDepth.get(),0);
   context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);context->VSSetShader(mirrorVS.get(),nullptr,0);auto*cbuf=mirrorConstants.get();context->VSSetConstantBuffers(0,1,&cbuf);context->PSSetConstantBuffers(0,1,&cbuf);context->PSSetShader(mirrorPS.get(),nullptr,0);
@@ -598,7 +599,7 @@ bool Consumer::seatInSource(double out[3])const{auto&p=*impl_;if(!p.cameraFollow
  const double t[3]{rel.position.x,rel.position.y,rel.position.z};for(unsigned i=0;i<3;++i){double v=0;for(unsigned j=0;j<3;++j)v-=r[j][i]*t[j];out[i]=(i==2?-v:v)*p.config.positionUnitsPerMeter;}
  return std::isfinite(out[0])&&std::isfinite(out[1])&&std::isfinite(out[2]);}
 void Consumer::setMirrorClear(const float rgba[4]){if(rgba)std::memcpy(impl_->mirrorClear,rgba,16);}
-void Consumer::setSideMask(unsigned side,const unsigned char mask[SideMaskBytes]){auto&p=*impl_;if(side>1||!mask)return;if(std::memcmp(p.sideMask[side],mask,SideMaskBytes)){std::memcpy(p.sideMask[side],mask,SideMaskBytes);p.sideMaskDirty[side]=true;}}
+void Consumer::setSideMask(unsigned side,const unsigned char mask[SideMaskBytes]){auto&p=*impl_;if(side>2||!mask)return;if(std::memcmp(p.sideMask[side],mask,SideMaskBytes)){std::memcpy(p.sideMask[side],mask,SideMaskBytes);p.sideMaskDirty[side]=true;}}
 void Consumer::setSideMirror(unsigned side,const float corners[12],const float outline[16],unsigned count,bool valid,const float*mesh,unsigned meshCount,bool masked){auto&p=*impl_;if(side>1)return;p.sideMasked[side]=masked;p.sideQuadValid[side]=valid&&corners;if(!p.sideQuadValid[side])return;
  p.sideMeshCount[side]=mesh&&meshCount<=16?meshCount:0;if(p.sideMeshCount[side])std::memcpy(p.sideMesh[side],mesh,p.sideMeshCount[side]*15*sizeof(float));
  std::memcpy(p.sideQuad[side],corners,48);p.sideShapeCount[side]=outline&&count>=3&&count<=8?count:0;if(p.sideShapeCount[side])std::memcpy(p.sideShape[side],outline,sizeof p.sideShape[side]);}
@@ -619,7 +620,7 @@ void Consumer::setHudPanel(unsigned index,const float centerWidth[4],bool on){im
 void Consumer::setHudRacing(bool racing){impl_->panels.racing=racing;}
 void Consumer::setHudObstacles(const float*rects,unsigned count,bool interiorFirst){impl_->panels.setObstacles(rects,count,interiorFirst);}
 void Consumer::setHudAvoid(bool on){impl_->panels.avoid=on;impl_->panels.arrange();}
-void Consumer::setMirrorMesh(const float*mesh,unsigned count){auto&p=*impl_;p.mirrorMeshCount=mesh&&count<=MirrorMeshMax?count:0;if(p.mirrorMeshCount)std::memcpy(p.mirrorMesh,mesh,p.mirrorMeshCount*15*sizeof(float));}
+void Consumer::setMirrorMesh(const float*mesh,unsigned count,bool masked){auto&p=*impl_;p.sideMasked[2]=masked;p.mirrorMeshCount=mesh&&count<=MirrorMeshMax?count:0;if(p.mirrorMeshCount)std::memcpy(p.mirrorMesh,mesh,p.mirrorMeshCount*15*sizeof(float));}
 void Consumer::setMirrorShape(const float outline[16],unsigned count){auto&p=*impl_;p.mirrorShapeCount=outline&&count>=3&&count<=8?count:0;if(p.mirrorShapeCount)std::memcpy(p.mirrorShape,outline,sizeof p.mirrorShape);}
 void Consumer::setHudRightSeat(bool right){auto&p=impl_->panels;if(p.rightSeat==right)return;p.rightSeat=right;p.arrange();}
 void Consumer::setPreviewHead(const float head[7]){auto&p=*impl_;const float none[7]{0,0,0,1,0,0,0};if(!head)head=none;for(unsigned i=0;i<7;++i)if(!std::isfinite(head[i]))return;std::memcpy(p.previewHead,head,sizeof p.previewHead);}
